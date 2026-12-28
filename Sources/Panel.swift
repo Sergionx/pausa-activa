@@ -30,6 +30,7 @@ struct PanelView: View {
         case .offHours: return ("Fuera de tu jornada", .secondary)
         case .idle:
             if m.mutedUntil != nil { return ("Silenciado hasta las \(m.timeText(m.next))", .orange) }
+            if m.held { return ("En reunión: te aviso al terminar", .orange) }
             let end = Calendar.current.startOfDay(for: m.now).addingTimeInterval(Double(m.settings.end * 60))
             return ("En jornada hasta las \(m.timeText(end))", .green)
         }
@@ -109,7 +110,7 @@ struct PanelView: View {
                     Circle().trim(from: 0, to: prog)
                         .stroke(tint, style: StrokeStyle(lineWidth: 8, lineCap: .round))
                         .rotationEffect(.degrees(-90))
-                    Text(due ? "Ya" : (m.mutedUntil != nil ? "—" : "\(max(1, Int(ceil(Double(left) / 60))))"))
+                    Text(due ? "Ya" : (m.mutedUntil != nil || m.held ? "—" : "\(max(1, Int(ceil(Double(left) / 60))))"))
                         .font(.system(size: 26, weight: .heavy, design: .rounded))
                         .monospacedDigit()
                 }
@@ -117,10 +118,11 @@ struct PanelView: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(due ? "La pausa ya toca" : "Faltan \(max(1, left / 60)) minutos")
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(due ? "Hora de tu pausa" : (m.mutedUntil != nil ? "Avisos silenciados" : "Próxima pausa"))
+                    Text(due ? "Hora de tu pausa" : (m.mutedUntil != nil ? "Avisos silenciados" : (m.held ? "Tu pausa espera" : "Próxima pausa")))
                         .font(.title3.weight(.bold))
                     Text(due ? "\(durText(planSeconds)) en total"
                              : (m.mutedUntil != nil ? "Vuelven a las \(m.timeText(m.next))"
+                                                     : m.held ? "Al terminar la reunión · \(durText(planSeconds))"
                                                      : "a las \(m.timeText(m.next)) · \(durText(planSeconds))"))
                         .font(.callout).foregroundStyle(.secondary)
                 }

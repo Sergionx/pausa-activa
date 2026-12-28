@@ -28,6 +28,12 @@ struct Settings: Codable, Equatable {
     var followsDaylight: Bool { daylight ?? true }
     var autoUpdate: Bool? = nil
     var checksUpdates: Bool { autoUpdate ?? true }
+    var waitMeetings: Bool? = nil
+    var waitsMeetings: Bool { waitMeetings ?? true }
+    var resetAway: Bool? = nil
+    var resetsAway: Bool { resetAway ?? true }
+    var preNotice: Bool? = nil
+    var warnsBefore: Bool { preNotice ?? true }
 
     func isOn(_ id: String) -> Bool { !(disabled ?? []).contains(id) }
     /// Cuánto pesa la categoría (1 poco, 2 normal, 3 mucho).
@@ -169,6 +175,14 @@ final class AppModel: ObservableObject {
     @Published var onboarded = false
     @Published var mutedUntil: Date? = nil
 
+    /// La pausa ya tocaba, pero estás en una reunión.
+    @Published private(set) var held = false
+    /// Pregunta al Mac si estás delante; se cambia en las pruebas.
+    var presence: () -> PresenceReading = Presence.read
+    private(set) var away = false
+    private var lastPresent = Date()
+    static let awayAfter = 5.0 * 60
+
     var lastGoal: [String: Date] = [:]
     var recent: [String] = []
     var notifiedFor: Date? = nil
@@ -267,6 +281,7 @@ final class AppModel: ObservableObject {
         if !inWork(n) { n = nextStart(after: n).addingTimeInterval(Double(settings.interval * 60)) }
         next = n
         notifiedFor = nil
+        held = false
         mutedUntil = nil
         plan = makePlan()
         NSApp?.dockTile.badgeLabel = nil
@@ -283,8 +298,43 @@ final class AppModel: ObservableObject {
         switch phase {
         case .session: return "En pausa"
         case .due: return "¡Pausa!"
-        case .idle: return mutedUntil != nil ? "Silenciado" : "\(Int(ceil(next.timeIntervalSince(now) / 60))) min"
+        case .idle:
+            if mutedUntil != nil { return "Silenciado" }
+            if held { return "En reunión" }
+            return soon ? "Pausa en 1 min" : "\(Int(ceil(next.timeIntervalSince(now) / 60))) min"
         case .offHours: return ""
+        }
+    }
+
+    /// Último minuto antes de la pausa: aviso discreto en la barra de menú.
+    var soon: Bool {
+        settings.warnsBefore && !held && mutedUntil == nil && phase == .idle && next.timeIntervalSince(now) <= 60
+    }
+
+    // MARK: Buen momento
+
+    /// Una vez por segundo: reuniones y ausencias.
+    private func sense(_ d: Date) {
+        guard session == nil else { lastPresent = d; away = false; return }
+        guard settings.waitsMeetings || settings.resetsAway else { held = false; away = false; return }
+        let r = presence()
+        let here = r.idle < 5 || r.meeting || r.watching
+        let gone = d.timeIntervalSince(lastPresent)
+        if settings.resetsAway && gone >= Self.awayAfter && mutedUntil == nil && inWork(d) {
+            if here {
+                schedule(from: d)
+                showToast("Estuviste fuera \(Int(gone / 60)) min: la cuenta empieza de nuevo")
+            } else { away = true }
+        }
+        if here { lastPresent = d; away = false }
+
+        let busy = r.meeting && settings.waitsMeetings
+        if held && !busy {
+            // Un minuto para despedirte antes de avisar.
+            held = false; next = d.addingTimeInterval(60); notifiedFor = nil; save()
+        } else if d >= next && notifiedFor != next && (busy || away) {
+            held = busy
+            if inWork(d) { next = d.addingTimeInterval(60) } else { schedule(from: d) }
         }
     }
 
@@ -380,6 +430,7 @@ final class AppModel: ObservableObject {
     // MARK: Sesión
 
     func start(ids: [String]? = nil) {
+        held = false
         let list = ids ?? plan ?? makePlan()
         guard let first = list.first else { return }
         var s = Session(ids: list, left: ex(first).steps[0].sec)
@@ -597,10 +648,12 @@ final class AppModel: ObservableObject {
 
     // MARK: Reloj
 
-    func tick() {
-        let d = Date()
+    func tick(at d: Date = Date()) {
         // Publicar "now" una vez por segundo basta para la interfaz general.
-        if Int(d.timeIntervalSince1970) != Int(now.timeIntervalSince1970) { now = d }
+        if Int(d.timeIntervalSince1970) != Int(now.timeIntervalSince1970) {
+            now = d
+            sense(d)
+        }
         if var s = session {
             guard s.running, let start = s.stepStart else { return }
             let e = ex(s.ids[s.i])

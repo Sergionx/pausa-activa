@@ -306,6 +306,7 @@ struct PauseView: View {
         case .idle, .offHours:
             let left = Int(m.next.timeIntervalSince(m.now))
             let p = Double(left) / Double(m.settings.interval * 60)
+            if m.held { return RingValues(kicker: "En reunión", big: "Luego", sub: "te aviso al terminar", progress: 1) }
             return RingValues(kicker: m.mutedUntil != nil ? "Silenciado hasta" : "Próxima pausa en",
                               big: m.mutedUntil != nil ? m.timeText(m.next) : clock(left),
                               sub: m.mutedUntil != nil ? "" : "a las \(m.timeText(m.next))",
@@ -326,7 +327,7 @@ struct PauseView: View {
             } else {
                 let list = (m.plan ?? []).map { ex($0) }
                 let tot = list.reduce(0) { $0 + $1.sec }
-                Text(phase == .due ? "Hora de tu pausa activa" : "Lo que viene").font(.system(size: 40, weight: .heavy))
+                Text(phase == .due ? "Hora de tu pausa activa" : (m.held ? "Tu pausa espera" : "Lo que viene")).font(.system(size: 40, weight: .heavy))
                 Text(phase == .due ? "Esto es lo que toca. Puedes cambiar cualquier ejercicio cuando empieces."
                                    : "Una pausa de \(durText(tot)). Si te apetece, adelántala.")
                     .font(.title3)
@@ -620,6 +621,15 @@ struct SettingsView: View {
             } footer: {
                 Text("Ritmo completo marca cada respiración, repetición y paso. Solo cambios suena al cambiar de paso y en la cuenta atrás. Con auriculares se nota el lado izquierdo y el derecho.")
             }
+            Section {
+                Toggle("Esperar si estoy en una reunión", isOn: Binding(get: { m.settings.waitsMeetings }, set: { m.settings.waitMeetings = $0 }))
+                Toggle("Empezar la cuenta de nuevo si me levanto", isOn: Binding(get: { m.settings.resetsAway }, set: { m.settings.resetAway = $0 }))
+                Toggle("Avisar en la barra de menú un minuto antes", isOn: Binding(get: { m.settings.warnsBefore }, set: { m.settings.preNotice = $0 }))
+            } header: {
+                Text("Buen momento")
+            } footer: {
+                Text("Estás en una reunión si otra app usa la cámara o el micrófono, y te levantaste si pasan 5 minutos sin teclado ni ratón. La app solo mira si están en uso: no graba, no escucha y no guarda nada.")
+            }
             CharacterSection()
             Section("Tu espacio") {
                 Toggle("Modo discreto: solo ejercicios que se hacen sentado sin llamar la atención", isOn: $m.settings.quiet)
@@ -711,7 +721,7 @@ struct MenuLabel: View {
             Image(systemName: "figure.walk")
         } else {
             HStack(spacing: 4) {
-                Image(systemName: m.phase == .due ? "figure.walk.motion" : "figure.walk")
+                Image(systemName: m.phase == .due ? "figure.walk.motion" : (m.held ? "video.fill" : (m.soon ? "figure.walk.circle.fill" : "figure.walk")))
                 Text(t).monospacedDigit()
             }
         }
