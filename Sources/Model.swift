@@ -26,6 +26,8 @@ struct Settings: Codable, Equatable {
     var look: Look? = nil
     var daylight: Bool? = nil
     var followsDaylight: Bool { daylight ?? true }
+    var autoUpdate: Bool? = nil
+    var checksUpdates: Bool { autoUpdate ?? true }
 
     func isOn(_ id: String) -> Bool { !(disabled ?? []).contains(id) }
     /// Cuánto pesa la categoría (1 poco, 2 normal, 3 mucho).
@@ -202,6 +204,13 @@ final class AppModel: ObservableObject {
         }
         RunLoop.main.add(t, forMode: .common)
         timer = t
+    }
+
+    // MARK: Actualizaciones
+
+    func lookForUpdates() {
+        showWindow(.settings)
+        Task { await Updater.shared.check() }
     }
 
     // MARK: Persistencia

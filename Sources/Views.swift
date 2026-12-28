@@ -566,6 +566,7 @@ struct SettingsView: View {
             if m.notificationsAllowed == false {
                 Section { NotificationBanner() }
             }
+            UpdateSection()
             Section("Ritmo") {
                 Picker("Cada cuánto avisar", selection: $m.settings.interval) {
                     Text("20 minutos").tag(20); Text("25 minutos").tag(25)
@@ -723,6 +724,9 @@ struct PausaCommands: Commands {
     @ObservedObject var m: AppModel
 
     var body: some Commands {
+        CommandGroup(after: .appInfo) {
+            Button("Buscar actualizaciones…") { m.lookForUpdates() }
+        }
         CommandMenu("Pausa") {
             Button(L.start) { m.start(); m.showWindow() }
                 .keyboardShortcut(.return, modifiers: .command)

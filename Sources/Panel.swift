@@ -12,6 +12,7 @@ struct PanelView: View {
             hero(phase)
             if phase != .session && phase != .offHours && m.mutedUntil == nil { upcoming }
             actions(phase)
+            UpdateRow()
             Divider()
             footer
         }
@@ -59,6 +60,7 @@ struct PanelView: View {
                 Divider()
                 Button("Elegir ejercicios…") { open(.exercises) }
                 Button("Ajustes…") { open(.settings) }
+                Button("Buscar actualizaciones…") { m.openWindowAction = { openWindow(id: "main") }; m.lookForUpdates() }
             } label: {
                 Image(systemName: "gearshape")
             }

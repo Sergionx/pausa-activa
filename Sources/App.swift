@@ -14,6 +14,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                                                                  intentIdentifiers: [], options: [])])
         // El permiso se pide en la bienvenida, con contexto (H10). Aquí solo se consulta el estado.
         Task { @MainActor in AppModel.shared.refreshNotificationStatus() }
+        // Mira cada hora si ya pasó un día desde la última búsqueda.
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 10_000_000_000)
+            while !Task.isCancelled {
+                if AppModel.shared.settings.checksUpdates { Updater.shared.checkQuietly() }
+                try? await Task.sleep(nanoseconds: 3_600_000_000_000)
+            }
+        }
         // Tras la bienvenida, la app arranca en segundo plano: solo en la barra de menú.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
             Task { @MainActor in
