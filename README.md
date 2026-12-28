@@ -7,6 +7,8 @@ App nativa de macOS que te recuerda hacer pausas activas en la oficina y te guí
 - **40 ejercicios** que caben en 1 metro, en 9 categorías: cardiovascular, calorías y glucosa, core, pecho y brazos, cuello y hombros, piernas, suelo pélvico, movilidad, y mente y ojos.
 - **Tú eliges cuáles**: lo que desmarcas no se sugiere nunca.
 - **Personaje animado al ritmo** de cada ejercicio, con sonidos suaves que marcan respiraciones, repeticiones y cadencia.
+- **Se adapta a tus molestias**: marcas la zona y si es leve o fuerte, y la app evita lo que la carga. Incluye un registro exportable y las señales para consultar, tomadas del NHS.
+- **Cada ejercicio a tu medida** con «Fácil, Bien o Difícil», y **rutinas propias**.
 - **Vive en la barra de menú** y avisa en segundo plano, dentro de tu horario.
 - **Avisa en buen momento**: espera si estás en una reunión y empieza la cuenta de nuevo si te levantas. Solo mira si la cámara o el micrófono están en uso; no graba nada.
 - **Tus datos se guardan solo en tu Mac.** La app solo se conecta a GitHub para buscar actualizaciones, y puedes apagarlo.
@@ -36,6 +38,8 @@ bash instalar.command
 | `Rhythm.swift` | Ritmo de cada ejercicio y sintetizador de sonidos |
 | `Figure.swift`, `FigureData.swift` | Esqueleto articulado y posturas |
 | `Ink.swift`, `Character.swift`, `Office.swift`, `Stage.swift` | Dibujo del personaje, la oficina y las transiciones |
+| `Body.swift`, `AchesView.swift` | Molestias, señales de alarma y medida de cada ejercicio |
+| `RoutinesView.swift` | Rutinas propias |
 | `Presence.swift` | Detección de reuniones y ausencias |
 | `UpdateCore.swift`, `Updater.swift` | Actualizaciones |
 | `SceneView.swift`, `Views.swift`, `ExercisesView.swift`, `Panel.swift` | Interfaz en SwiftUI |
@@ -44,4 +48,4 @@ Sin dependencias externas. Cada versión nueva la compila, prueba y publica GitH
 
 ## Aviso
 
-No sustituye una consulta médica. Si tienes presión alta sin controlar, problemas cardíacos, embarazo o una lesión, consulta antes de empezar.
+No sustituye una consulta médica. Qué ejercicios se evitan en cada molestia es criterio propio basado en guías clínicas; ningún estudio probó esa lista. Si tienes presión alta sin controlar, problemas cardíacos, embarazo o una lesión, consulta antes de empezar.

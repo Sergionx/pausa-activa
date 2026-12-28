@@ -1,7 +1,7 @@
-Los avisos llegan en mejor momento:
+La app se adapta a ti:
 
-- Si estás en una reunión (cámara o micrófono en uso), la pausa espera y te avisa al terminar.
-- Si te levantas más de 5 minutos, la cuenta empieza de nuevo al volver.
-- Un minuto antes, la barra de menú te lo adelanta sin sonido.
+- «Hoy me molesta…»: marca la zona y si es leve o fuerte. Tus pausas se adaptan y queda en un registro que puedes exportar.
+- «Fácil, Bien o Difícil» al terminar: cada ejercicio encuentra su medida.
+- Rutinas propias, para empezar cuando quieras desde la barra de menú.
 
-Puedes apagar cada cosa en Ajustes, en «Buen momento».
+El registro se guarda solo en tu Mac. No sustituye una consulta médica.
