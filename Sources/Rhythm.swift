@@ -60,7 +60,7 @@ private func P(_ n: String, _ d: Double, _ f: Double, _ t: Double, _ c: Cue = .n
 }
 
 /// Fases definidas como fracciones de un ciclo; el ciclo sale de las repeticiones del paso.
-private func tempo(_ sec: Int, reps: Int?, cycle: Double, _ parts: [(String, Double, Double, Double, Cue)],
+private func makeTempo(_ sec: Int, reps: Int?, cycle: Double, _ parts: [(String, Double, Double, Double, Cue)],
                    kind: PatternKind = .tempo) -> Rhythm {
     let cyc = reps.map { Double(sec) / Double($0) } ?? cycle
     return Rhythm(kind: kind, cycle: parts.map { P($0.0, $0.1 * cyc, $0.2, $0.3, $0.4) })
@@ -95,6 +95,9 @@ private func isRest(_ l: String) -> Bool {
 /// El ritmo de cada paso de cada ejercicio. Todos los ejercicios tienen uno.
 func rhythm(for e: Exercise, step: Step) -> Rhythm {
     let l = step.label, sec = step.sec
+    func tempo(_ sec: Int, reps: Int?, cycle: Double, _ parts: [(String, Double, Double, Double, Cue)], kind: PatternKind = .tempo) -> Rhythm {
+        makeTempo(sec, reps: reps.map { Tuning.reps($0, step.scale) }, cycle: cycle, parts, kind: kind)
+    }
     switch e.id {
     // Respiración guiada: cada paso ya es una fase
     case "breathe", "pbreath", "catcow":

@@ -90,6 +90,9 @@ struct Persisted: Codable {
     var session: Session?
     var onboarded: Bool?
     var mutedUntil: Date?
+    var aches: [Ache]?
+    var tune: [String: Int]?
+    var routines: [Routine]?
 }
 
 enum UndoKind { case skip(prevNext: Date, prevPlan: [String]?) }
@@ -118,13 +121,15 @@ let PRESETS: [GoalPreset] = [
 ]
 
 enum Pane: String, CaseIterable, Identifiable {
-    case pause, today, exercises, settings, science
+    case pause, today, exercises, routines, aches, settings, science
     var id: String { rawValue }
     var title: String {
         switch self {
         case .pause: return "Pausa"
         case .today: return "Hoy"
         case .exercises: return "Ejercicios"
+        case .routines: return "Rutinas"
+        case .aches: return "Molestias"
         case .settings: return "Ajustes"
         case .science: return "Ciencia"
         }
@@ -134,6 +139,8 @@ enum Pane: String, CaseIterable, Identifiable {
         case .pause: return "timer"
         case .today: return "chart.bar.fill"
         case .exercises: return "checklist"
+        case .routines: return "list.star"
+        case .aches: return "bandage.fill"
         case .settings: return "gearshape"
         case .science: return "book.closed"
         }
@@ -183,6 +190,16 @@ final class AppModel: ObservableObject {
     private var lastPresent = Date()
     static let awayAfter = 5.0 * 60
 
+    /// Registro de molestias, de la más antigua a la más reciente.
+    @Published private(set) var aches: [Ache] = []
+    /// Medida de cada ejercicio, de -2 (mucho más corto) a 2.
+    @Published private(set) var tune: [String: Int] = [:]
+    @Published var routines: [Routine] = Routine.samples { didSet { if !loading && routines != oldValue { save() } } }
+    /// Ejercicios recién hechos que esperan un "Fácil / Bien / Difícil".
+    @Published private(set) var toRate: [String] = []
+    /// Hoja "Hoy me molesta…" abierta, con la zona ya elegida si viene de un episodio.
+    @Published var report: ReportRequest? = nil
+
     var lastGoal: [String: Date] = [:]
     var recent: [String] = []
     var notifiedFor: Date? = nil
@@ -196,6 +213,7 @@ final class AppModel: ObservableObject {
 
     init() {
         load()
+        retune()
         if session == nil && next < Date().addingTimeInterval(-20 * 60) { schedule() }
         if plan == nil { plan = makePlan() }
         if var s = session, s.running, s.stepStart == nil {
@@ -249,12 +267,16 @@ final class AppModel: ObservableObject {
         session = p.session
         onboarded = p.onboarded ?? false
         mutedUntil = p.mutedUntil
+        aches = p.aches ?? []
+        tune = p.tune ?? [:]
+        routines = p.routines ?? Routine.samples
     }
 
     func save() {
         let p = Persisted(settings: settings, next: next, plan: plan, log: log,
                           lastGoal: lastGoal, recent: recent, session: session,
-                          onboarded: onboarded, mutedUntil: mutedUntil)
+                          onboarded: onboarded, mutedUntil: mutedUntil,
+                          aches: aches, tune: tune, routines: routines)
         if let data = try? JSONEncoder().encode(p) { UserDefaults.standard.set(data, forKey: key) }
     }
 
@@ -283,6 +305,7 @@ final class AppModel: ObservableObject {
         notifiedFor = nil
         held = false
         mutedUntil = nil
+        retune()
         plan = makePlan()
         NSApp?.dockTile.badgeLabel = nil
         save()
@@ -343,13 +366,16 @@ final class AppModel: ObservableObject {
     var todayDone: [LogEntry] { log.filter { $0.done && cal.isDateInToday($0.at) } }
 
     func pool() -> [Exercise] {
-        let p = EXERCISES.filter { settings.isOn($0.id) && exclusion($0) == nil }
-        // Lo desmarcado no vuelve ni cuando los demás ajustes no dejan nada disponible.
-        return p.isEmpty ? EXERCISES.filter { settings.isOn($0.id) } : p
+        if onHold { return [] }
+        // Ni lo desmarcado ni lo que carga una molestia fuerte vuelve, aunque no quede nada más.
+        let on = EXERCISES.filter { settings.isOn($0.id) && blocker($0.id) == nil }.map { ex($0.id) }
+        let p = on.filter { exclusion($0) == nil }
+        return p.isEmpty ? on : p
     }
 
     /// Por qué otro ajuste deja fuera un ejercicio, aunque esté marcado.
     func exclusion(_ e: Exercise) -> String? {
+        if let a = blocker(e.id) { return "Descansa: molestia de \(a.area.name.lowercased())" }
         if settings.quiet && !e.seat { return "Fuera por el modo discreto" }
         if settings.hasWheels && e.needsFixedChair { return "Pide una silla sin ruedas" }
         return nil
@@ -374,6 +400,7 @@ final class AppModel: ObservableObject {
 
     func makePlan() -> [String] {
         let P = pool()
+        if P.isEmpty { return [] }
         let t = todayDone
         let lastGoals: [Goal] = t.last.map { $0.ids.flatMap { ex($0).goals } } ?? []
         let recentSet = Set(recent.suffix(10))
@@ -385,15 +412,25 @@ final class AppModel: ObservableObject {
             let h = nowD.timeIntervalSince(lastGoal[g.rawValue] ?? .distantPast) / 3600
             return w * (1 + min(h, 6) / 2) * (lastGoals.contains(g) ? 0.35 : 1) * Double.random(in: 0.75...1.25)
         }
+        let helpful = helpfulIDs, gentle = gentleIDs
         func pick(_ c: [Exercise]) -> Exercise {
             let f = c.filter { !recentSet.contains($0.id) }
-            return (f.isEmpty ? c : f).randomElement() ?? EXERCISES[0]
+            let list = f.isEmpty ? c : f
+            // Con una molestia leve, lo que carga la zona sale menos y lo que ayuda, más.
+            let w = list.map { gentle.contains($0.id) ? 0.25 : (helpful.contains($0.id) ? 2 : 1) }
+            var r = Double.random(in: 0..<max(0.01, w.reduce(0, +)))
+            for (e, x) in zip(list, w) { r -= x; if r < 0 { return e } }
+            return list[list.count - 1]
         }
 
         let order = Goal.allCases.map { ($0, score($0)) }.filter { $0.1 > 0 }.sorted { $0.1 > $1.1 }.map { $0.0 }
 
         var first: Exercise? = nil
-        if t.count % 3 == 2 && (settings.w(.cardio) > 0 || settings.w(.metab) > 0) && !settings.quiet {
+        // Dos de cada tres pausas empiezan por algo que alivie la molestia.
+        let relief = P.filter { helpful.contains($0.id) }
+        if !relief.isEmpty && Double.random(in: 0..<1) < 0.67 {
+            first = pick(relief)
+        } else if t.count % 3 == 2 && (settings.w(.cardio) > 0 || settings.w(.metab) > 0) && !settings.quiet {
             let c = P.filter { $0.k == 3 && ($0.goals.contains(.cardio) || $0.goals.contains(.metab)) }
             if !c.isEmpty { first = pick(c) }
         }
@@ -431,8 +468,14 @@ final class AppModel: ObservableObject {
 
     func start(ids: [String]? = nil) {
         held = false
+        if onHold { showWindow(.aches); return }
         let list = ids ?? plan ?? makePlan()
-        guard let first = list.first else { return }
+        guard let first = list.first else {
+            showToast("Con tus molestias no queda ningún ejercicio marcado. Marca alguno suave en Ejercicios.")
+            return
+        }
+        toRate = []
+        if session == nil { retune() }
         var s = Session(ids: list, left: ex(first).steps[0].sec)
         s.stepStart = Date()
         session = s
@@ -451,7 +494,10 @@ final class AppModel: ObservableObject {
                 recent.append(i)
             }
             recent = Array(recent.suffix(20))
+            for i in aches.indices where aches[i].end == nil { aches[i].breaks += 1 }
         }
+        var seen = Set<String>()
+        toRate = ids.filter { Tuning.canTune(ex($0)) && seen.insert($0).inserted }
         let limit = Date().addingTimeInterval(-40 * 86400)
         log.removeAll { $0.at < limit }
         session = nil
@@ -646,6 +692,137 @@ final class AppModel: ObservableObject {
         save()
     }
 
+    // MARK: Molestias
+
+    var openAches: [Ache] { aches.filter { $0.end == nil } }
+    /// Hay una señal de alarma sin consultar.
+    var onHold: Bool { aches.contains { $0.end == nil && $0.alarm } }
+
+    func blocker(_ id: String) -> Ache? { openAches.first { $0.strong && $0.area.avoid.contains(id) } }
+
+    private var helpfulIDs: Set<String> {
+        Set(openAches.flatMap { $0.area.prefer + ($0.strong ? [] : $0.area.preferMild) }).subtracting(gentleIDs)
+    }
+    private var gentleIDs: Set<String> {
+        Set(openAches.filter { !$0.strong }.flatMap { a in a.area.avoid.filter { !a.area.preferMild.contains($0) } })
+    }
+
+    /// Anota una molestia. Si la zona ya tenía un episodio abierto, lo actualiza en vez de duplicarlo.
+    func record(_ area: BodyArea, side: String?, strong: Bool, alarm: Bool, note: String) {
+        if let i = aches.firstIndex(where: { $0.end == nil && $0.area == area }) {
+            aches[i].strong = strong
+            aches[i].alarm = alarm
+            if side != nil { aches[i].side = side }
+            if !note.isEmpty { aches[i].note = note }
+        } else {
+            aches.append(Ache(area: area, side: side, strong: strong, note: note, start: now, alarm: alarm))
+        }
+        achesChanged()
+        if !alarm {
+            showToast(strong ? "Anotado. Descansamos \(area.name.lowercased()) hasta que me digas."
+                             : "Anotado. Tus pausas ya se adaptan a \(area.name.lowercased()).")
+        }
+    }
+
+    func updateAche(_ id: UUID, _ change: (inout Ache) -> Void) {
+        guard let i = aches.firstIndex(where: { $0.id == id }) else { return }
+        change(&aches[i])
+        achesChanged()
+    }
+
+    func closeAche(_ id: UUID) {
+        updateAche(id) { $0.end = now; $0.alarm = false }
+        showToast("Me alegro. Esos ejercicios vuelven a tus pausas.")
+    }
+
+    func deleteAche(_ id: UUID) { aches.removeAll { $0.id == id }; achesChanged() }
+    func deleteAllAches() { aches = []; achesChanged() }
+
+    private func achesChanged() {
+        if var s = session {
+            // En plena pausa: fuera lo que carga la zona, empezando por el ejercicio actual.
+            let was = s.ids[s.i]
+            let rest = onHold ? [] : s.ids[s.i...].filter { blocker($0) == nil }
+            s.ids = Array(s.ids.prefix(s.i)) + rest
+            if rest.isEmpty {
+                session = s
+                finish(done: true)
+            } else {
+                if rest[0] != was {
+                    s.st = 0
+                    s.left = ex(rest[0]).steps[0].sec
+                    resetStepClock(&s)
+                }
+                session = s
+            }
+        }
+        if session == nil { retune(); plan = makePlan() }
+        toRate = toRate.filter { blocker($0) == nil }
+        save()
+    }
+
+    enum FollowUp: Equatable { case week(Ache), consult(Ache) }
+
+    /// Una sola pregunta a la semana del inicio, y un solo consejo de consultar si se alarga.
+    var followUp: FollowUp? {
+        for a in openAches where !a.alarm {
+            let days = now.timeIntervalSince(a.start) / 86400
+            if days >= Double(a.area.weeks * 7) && !a.advised { return .consult(a) }
+            if days >= 7 && !a.asked { return .week(a) }
+        }
+        return nil
+    }
+
+    /// Texto para llevar a una consulta: una fila por episodio.
+    func achesCSV() -> String {
+        let f = DateFormatter(); f.locale = Locale(identifier: "es"); f.dateFormat = "yyyy-MM-dd"
+        func q(_ s: String) -> String { "\"" + s.replacingOccurrences(of: "\"", with: "\"\"") + "\"" }
+        let rows = aches.map { a in
+            [a.area.name, a.side ?? "", a.strong ? "Fuerte" : "Leve", f.string(from: a.start),
+             a.end.map { f.string(from: $0) } ?? "Sigue", "\(a.days(until: now))", "\(a.breaks)", a.note].map(q).joined(separator: ",")
+        }
+        return (["Zona,Lado,Intensidad,Inicio,Fin,Días,Pausas hechas,Nota"] + rows).joined(separator: "\n") + "\n"
+    }
+
+    // MARK: Medida de cada ejercicio
+
+    private func retune() {
+        guard session == nil else { return }
+        var out: [String: Exercise] = [:]
+        let gentle = gentleIDs
+        for e in EXERCISES {
+            var l = tune[e.id] ?? 0
+            if gentle.contains(e.id) { l = min(l, 0) - 1 }
+            if l != 0 { out[e.id] = Tuning.apply(e, level: l) }
+        }
+        TUNED = out
+    }
+
+    func rate(_ id: String, _ change: Int) {
+        if change != 0 { setTune(id, (tune[id] ?? 0) + change) }
+        toRate.removeAll { $0 == id }
+    }
+
+    func setTune(_ id: String, _ level: Int) {
+        let l = min(Tuning.range.upperBound, max(Tuning.range.lowerBound, level))
+        tune[id] = l == 0 ? nil : l
+        retune()
+        save()
+    }
+
+    func dismissRating() { toRate = [] }
+
+    // MARK: Rutinas
+
+    /// Hace la rutina, sin lo que cargue una molestia fuerte.
+    func start(_ r: Routine) {
+        if onHold { showWindow(.aches); return }
+        let ids = r.ids.filter { EXBY[$0] != nil && blocker($0) == nil }
+        guard !ids.isEmpty else { showToast("Todos los ejercicios de «\(r.name)» cargan una zona que te molesta."); return }
+        start(ids: ids)
+        if ids.count < r.ids.count { showToast("Quité \(r.ids.count - ids.count) de «\(r.name)» por tus molestias") }
+    }
+
     // MARK: Reloj
 
     func tick(at d: Date = Date()) {
@@ -679,6 +856,7 @@ final class AppModel: ObservableObject {
                 if left % 5 == 0 { save() }
             }
         } else if d >= next && notifiedFor != next {
+            if onHold { schedule(from: d); return }   // hasta que consulte, sin avisos de ejercicio
             notifiedFor = next
             fireDue()
         }
@@ -691,6 +869,7 @@ final class AppModel: ObservableObject {
         let content = UNMutableNotificationContent()
         content.title = "Hora de tu pausa activa"
         content.body = (plan ?? []).map { ex($0).name }.joined(separator: " + ")
+        if content.body.isEmpty { content.body = "Levántate un momento y muévete suave." }
         content.sound = .default
         content.categoryIdentifier = "PAUSA"
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "pausa-due", content: content, trigger: nil),

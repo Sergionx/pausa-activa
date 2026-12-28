@@ -118,7 +118,9 @@ enum Goal: String, CaseIterable, Codable, Identifiable {
 struct Step {
     let label: String
     let sec: Int
-    init(_ label: String, _ sec: Int) { self.label = label; self.sec = sec }
+    /// Cuánto cambia respecto a la medida normal; ajusta las repeticiones al mismo ritmo.
+    let scale: Double
+    init(_ label: String, _ sec: Int, scale: Double = 1) { self.label = label; self.sec = sec; self.scale = scale }
 }
 
 struct Exercise: Identifiable {
@@ -173,7 +175,7 @@ let EXERCISES: [Exercise] = [
              "Sentadilla rápida y, al subir, ponte de puntillas. Lo más rápido que puedas con buena técnica. Es tu ráfaga intensa del día.",
              rep(3, [Step("A tope", 20), Step("Recupera", 20)])),
     Exercise("chairsq", "Sentadillas a la silla", [.metab, .legs], k: 2,
-             "Siéntate y levántate 10 veces en 30 s, sin usar las manos si puedes. Si la silla tiene ruedas, frénala contra el escritorio.",
+             "Siéntate y levántate a ritmo constante, sin usar las manos si puedes. Si la silla tiene ruedas, frénala contra el escritorio.",
              sets("10 repeticiones", 3, 30, 15)),
     Exercise("soleus", "Bombeo de gemelos sentado", [.metab], k: 1, seat: true,
              "Sentado, pies planos y rodillas a 90°. Sube el talón despacio con la punta del pie en el suelo y bájalo. Ritmo continuo, sin llegar a cansarte.",
@@ -278,7 +280,10 @@ let EXERCISES: [Exercise] = [
 
 let EXBY: [String: Exercise] = Dictionary(uniqueKeysWithValues: EXERCISES.map { ($0.id, $0) })
 
-func ex(_ id: String) -> Exercise { EXBY[id] ?? EXERCISES[0] }
+/// Ejercicios con la medida de cada quien. Solo cambia fuera de una pausa.
+var TUNED: [String: Exercise] = [:]
+
+func ex(_ id: String) -> Exercise { TUNED[id] ?? EXBY[id] ?? EXERCISES[0] }
 
 extension Goal {
     /// Los ejercicios de la categoría: aquellos en los que es el objetivo principal.

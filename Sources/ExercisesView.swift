@@ -86,7 +86,7 @@ struct ExerciseTile: View {
     let exercise: Exercise
 
     var body: some View {
-        let e = exercise
+        let e = ex(exercise.id)
         let on = m.settings.isOn(e.id)
         let color = e.goals[0].color
         VStack(alignment: .leading, spacing: 0) {
@@ -142,6 +142,12 @@ struct ExerciseTile: View {
             Text(e.name).font(.headline)
             Chips(goals: e.goals, seat: e.seat)
             Text(e.how).fixedSize(horizontal: false, vertical: true)
+            if Tuning.canTune(e) {
+                Picker("Tu medida", selection: Binding(get: { m.tune[e.id] ?? 0 }, set: { m.setTune(e.id, $0) })) {
+                    ForEach(Array(Tuning.range), id: \.self) { Text(Tuning.label($0)).tag($0) }
+                }
+                .disabled(m.session != nil)
+            }
             Button("Hacer ahora") { showInfo = false; m.start(ids: [e.id]) }
         }
         .padding(16)

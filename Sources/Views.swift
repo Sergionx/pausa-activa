@@ -134,6 +134,8 @@ struct MainView: View {
             case .pause: PauseView()
             case .today: TodayView()
             case .exercises: ExercisesView()
+            case .routines: RoutinesView()
+            case .aches: AchesView()
             case .settings: SettingsView()
             case .science: ScienceView()
             }
@@ -229,7 +231,11 @@ struct PauseView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
                         NotificationBanner()
-                        if phase == .offHours {
+                        if !m.toRate.isEmpty { RatingCard().modifier(LightCard()) }
+                        if m.followUp != nil { FollowUpCard().modifier(LightCard()) }
+                        if m.onHold {
+                            HoldCard { m.pane = .aches }.modifier(LightCard())
+                        } else if phase == .offHours {
                             offHours
                         } else {
                             ViewThatFits(in: .horizontal) {
@@ -329,7 +335,8 @@ struct PauseView: View {
                 let tot = list.reduce(0) { $0 + $1.sec }
                 Text(phase == .due ? "Hora de tu pausa activa" : (m.held ? "Tu pausa espera" : "Lo que viene")).font(.system(size: 40, weight: .heavy))
                 Text(phase == .due ? "Esto es lo que toca. Puedes cambiar cualquier ejercicio cuando empieces."
-                                   : "Una pausa de \(durText(tot)). Si te apetece, adelántala.")
+                                   : (list.isEmpty ? "Con tus molestias no queda ningún ejercicio marcado. Marca alguno suave en Ejercicios, o camina un poco."
+                                                   : "Una pausa de \(durText(tot)). Si te apetece, adelántala."))
                     .font(.title3)
                 VStack(spacing: 8) {
                     ForEach(list) { e in
@@ -358,6 +365,8 @@ struct PauseView: View {
                         } else {
                             Button(L.mute) { m.snooze(60) }
                         }
+                        Divider()
+                        Button("Hoy me molesta…") { m.pane = .aches; m.report = ReportRequest() }
                     }
                     .menuStyle(.borderlessButton)
                     .tint(.white)
@@ -457,6 +466,10 @@ struct SessionView: View {
             Button("No volver a sugerir este ejercicio") {
                 let e = ex(s.ids[s.i])
                 if m.settings.isOn(e.id) && m.toggle(e) { m.swap(); m.showToast("\(e.name) no volverá a salir. Puedes marcarlo otra vez en Ejercicios.") }
+            }
+            Button("Me molesta algo…") {
+                if s.running { m.togglePause() }
+                m.pane = .aches; m.report = ReportRequest()
             }
             Divider()
             Button(L.finish) { m.finish(done: false) }
@@ -762,6 +775,8 @@ struct PausaCommands: Commands {
             Button(L.reroll) { m.reroll() }
                 .keyboardShortcut("r", modifiers: .command)
                 .disabled(m.session != nil)
+            Button("Hoy me molesta…") { m.showWindow(.aches); m.report = ReportRequest() }
+                .keyboardShortcut("m", modifiers: [.command, .shift])
         }
     }
 }

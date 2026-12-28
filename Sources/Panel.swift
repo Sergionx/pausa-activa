@@ -9,9 +9,23 @@ struct PanelView: View {
         let phase = m.phase
         VStack(alignment: .leading, spacing: 14) {
             header(phase)
-            hero(phase)
-            if phase != .session && phase != .offHours && m.mutedUntil == nil { upcoming }
-            actions(phase)
+            if m.onHold && phase != .session {
+                HoldCard { open(.aches) }
+            } else {
+                hero(phase)
+                if phase != .session && phase != .offHours && m.mutedUntil == nil { upcoming }
+                actions(phase)
+            }
+            if phase != .session {
+                if !m.toRate.isEmpty { RatingCard() }
+                FollowUpCard()
+                HStack {
+                    RoutineMenu()
+                    Spacer()
+                    Button("Hoy me molesta…") { open(.aches); m.report = ReportRequest() }.buttonStyle(.borderless)
+                }
+                .font(.callout)
+            }
             UpdateRow()
             Divider()
             footer
