@@ -8,6 +8,7 @@ App nativa de macOS que te recuerda hacer pausas activas en la oficina y te guí
 - **Tú eliges cuáles**: lo que desmarcas no se sugiere nunca.
 - **Personaje animado al ritmo** de cada ejercicio, con sonidos suaves que marcan respiraciones, repeticiones y cadencia.
 - **Vive en la barra de menú** y avisa en segundo plano, dentro de tu horario.
+- **Avisa en buen momento**: espera si estás en una reunión y empieza la cuenta de nuevo si te levantas. Solo mira si la cámara o el micrófono están en uso; no graba nada.
 - **Tus datos se guardan solo en tu Mac.** La app solo se conecta a GitHub para buscar actualizaciones, y puedes apagarlo.
 
 ## Instalar
@@ -35,6 +36,7 @@ bash instalar.command
 | `Rhythm.swift` | Ritmo de cada ejercicio y sintetizador de sonidos |
 | `Figure.swift`, `FigureData.swift` | Esqueleto articulado y posturas |
 | `Ink.swift`, `Character.swift`, `Office.swift`, `Stage.swift` | Dibujo del personaje, la oficina y las transiciones |
+| `Presence.swift` | Detección de reuniones y ausencias |
 | `UpdateCore.swift`, `Updater.swift` | Actualizaciones |
 | `SceneView.swift`, `Views.swift`, `ExercisesView.swift`, `Panel.swift` | Interfaz en SwiftUI |
 
