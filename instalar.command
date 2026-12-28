@@ -14,9 +14,13 @@ APP="Pausa Activa.app"
 BUILD="build"
 rm -rf "$BUILD" && mkdir -p "$BUILD/$APP/Contents/MacOS" "$BUILD/$APP/Contents/Resources"
 
+# El chip real, aunque el instalador se abra con Rosetta
+ARCH=x86_64
+[ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = "1" ] && ARCH=arm64
+
 echo "Compilando…"
 xcrun swiftc -O -parse-as-library \
-  -target "$(uname -m)-apple-macos13.0" \
+  -target "$ARCH-apple-macos13.0" \
   Sources/*.swift \
   -o "$BUILD/$APP/Contents/MacOS/PausaActiva"
 
