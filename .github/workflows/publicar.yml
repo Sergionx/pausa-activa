@@ -1,0 +1,49 @@
+name: Publicar
+
+on:
+  push:
+    branches: [main]
+    paths: ["Sources/**", "Tests/**", "Info.plist", "empaquetar.sh", ".github/workflows/publicar.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publicar
+
+jobs:
+  publicar:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Compilar y empaquetar
+        run: bash empaquetar.sh
+
+      - name: Probar el actualizador
+        run: |
+          V=$(plutil -extract CFBundleShortVersionString raw Info.plist)
+          mkdir -p prueba && cp -R "dist/Pausa Activa.app" prueba/
+          plutil -replace CFBundleShortVersionString -string 0.1 "prueba/Pausa Activa.app/Contents/Info.plist"
+          xcrun swiftc -swift-version 5 -parse-as-library Sources/UpdateCore.swift Tests/actualizador.swift -o prueba/actualizador
+          ./prueba/actualizador dist/PausaActiva.zip "prueba/Pausa Activa.app" "$V"
+
+      - name: Comprobar que la app abre
+        run: |
+          open "dist/Pausa Activa.app"
+          sleep 8
+          pgrep -x PausaActiva
+
+      - name: Publicar si la versión es nueva
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(plutil -extract CFBundleShortVersionString raw Info.plist)
+          if gh release view "v$V" >/dev/null 2>&1; then
+            echo "La versión $V ya está publicada."
+          else
+            gh release create "v$V" dist/PausaActiva.dmg dist/PausaActiva.zip \
+              --target "$GITHUB_SHA" --title "Pausa Activa $V" --notes-file NOVEDADES.md
+          fi
